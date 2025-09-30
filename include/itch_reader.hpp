@@ -4,16 +4,24 @@
 #include "itch_common.hpp"
 #include <cstdint>
 #include <cstddef>
+#include "cpu_affinity.hpp"  // ← ADD THIS LINE
+
 
 namespace ITCH {
 
 // Reads Nasdaq BinaryFILE and retrieves message data segments
 class Reader {
 public:
+    // Delete the default constructor when there is no file needed. 
     Reader()                                            = delete;   // must provide filename
 
     Reader(char const * _filename);
     Reader(char const * _filename, size_t _bufferSize);
+
+    // Our Reader also take cpu constructor as parameter. 
+
+    Reader(char const * _filename, size_t _bufferSize, int cpu_core);  
+
 
     Reader(const Reader& p)                             = delete;
     Reader& operator=(const Reader& p)                  = delete;
@@ -23,13 +31,21 @@ public:
     char const * nextMessage();
     long long getTotalBytesRead() const;
 
+    bool setAffinity(int cpu_core);  
+    bool isAffinityEnabled() const { return affinity_manager_.isAffinityEnabled(); } 
+
+
 private:
+// const are declared before any other variables. 
+// This declaration should be in the order of constructor. 
     int const       fdItch;
     size_t const    bufferSize;
     char * const    buffer;
     char *          _buffer;
     size_t          validBytes;
     long long       totalBytesRead;
+    Trading::CPUAffinityManager affinity_manager_;
+
 };
 
 namespace Parser {

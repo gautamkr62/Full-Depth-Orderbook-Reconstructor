@@ -15,7 +15,39 @@
 static constexpr size_t MESSAGE_HEADER_LENGTH = 2;
 static constexpr size_t DEFAULT_BUFFER_SIZE   = 2048;
 
-ITCH::Reader::Reader(char const * _filename) : Reader(_filename, DEFAULT_BUFFER_SIZE) {
+ITCH::Reader::Reader(char const * _filename, size_t _bufferSize, int cpu_core) 
+: fdItch(open(_filename, O_RDONLY)),
+    bufferSize(_bufferSize),
+    buffer(new char[_bufferSize]),
+    _buffer(buffer),
+    validBytes(0),
+    totalBytesRead(0),
+    affinity_manager_(cpu_core) { // the cpu_core is passed already 
+    #if ASSERT
+        assert(bufferSize > MESSAGE_HEADER_LENGTH + maxITCHMessageSize);
+    #endif
+
+        if (fdItch == -1) { 
+            delete[] buffer; 
+            throw std::invalid_argument(std::string("Failed to open file: ") + _filename); 
+        }
+        
+        if (read(fdItch, buffer, bufferSize) <= 0) { 
+            delete[] buffer; 
+            throw std::invalid_argument(std::string("Failed to read from file: ") + _filename); 
+        }
+        
+        // SET CPU AFFINITY - THIS IS WHERE THE MAGIC HAPPENS!
+        affinity_manager_.setThreadAffinity();
+    }
+
+bool ITCH::Reader::setAffinity(int cpu_core) {
+    return affinity_manager_.setThreadAffinity(cpu_core);
+}
+
+
+// Default constructor. 
+ITCH::Reader::Reader(char const * _filename) : Reader(_filename, DEFAULT_BUFFER_SIZE, -1) {
 }
 
 ITCH::Reader::Reader(char const * _filename, size_t _bufferSize)

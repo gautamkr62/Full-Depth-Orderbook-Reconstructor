@@ -1,17 +1,22 @@
 #include "itch_common.hpp"
 #include "itch_reader.hpp"
 #include "order_book.hpp"
+#include "cpu_affinity.hpp" 
 #include <iostream>
 #include <fstream>
 #include <vector>
+#include<atomic> 
 #include <boost/pool/object_pool.hpp>
 #include <sparsehash/dense_hash_map>
-
 #define BENCH false
 
 #if BENCH
 #include <chrono>
 #endif
+
+constexpr int PARSING_CORE = 2;    
+std::atomic<uint64_t> total_messages_processed{0};
+
 
 template <typename OStream>
 void showBooks(OStream& os, google::dense_hash_map<uint16_t, OrderBook*> const & books) {
@@ -48,7 +53,13 @@ int main(int argc, char** argv) {
             [](ITCH::Timestamp_t a, ITCH::Timestamp_t b) { return b < a; });
 #endif
 
-    ITCH::Reader reader(itchFilename, 16384);
+    std::cout << "Available CPU cores: " << Trading::CPUAffinityManager::getNumCPUs() << std::endl;
+    std::cout << "Using parsing core: " << PARSING_CORE << std::endl;
+
+    // The reader constructor will now automatically set CPU affinity
+    ITCH::Reader reader(itchFilename, 16384, PARSING_CORE);  
+
+    // ITCH::Reader reader(itchFilename, 16384);
     boost::object_pool<OrderBook> booksmem;
     google::dense_hash_map<uint16_t, OrderBook*> books;
     books.set_empty_key(0);
@@ -63,6 +74,8 @@ int main(int argc, char** argv) {
     long long messageCount = 0;
     auto t1 = high_resolution_clock::now();
 #endif
+
+    // This loops iterate through the message parsed. 
 
     while((messageData = reader.nextMessage())) {
 #if !BENCH
@@ -86,6 +99,8 @@ int main(int argc, char** argv) {
             [[likely]] case ITCH::AddOrderMessageType: {
                 ITCH::AddOrderMessage m = ITCH::Parser::createAddOrderMessage(messageData);
                 if (!books.count(m.stockLocate)) {
+                    // const left to asterisk means pointer can change but the value remains constant inside the pointer. 
+                    // What is booksmem  ?
                     OrderBook * const newBook = booksmem.construct();
                     books.insert(std::pair(m.stockLocate, newBook));
                 }
@@ -144,10 +159,12 @@ int main(int argc, char** argv) {
     ++messageCount;
 #endif
     }
+    std::cout << "\n=== PROCESSING COMPLETE ===" << std::endl;
+    std::cout << "Total messages processed: " << total_messages_processed << std::endl;
+    std::cout << "CPU affinity enabled: " << (reader.isAffinityEnabled() ? "YES" : "NO") << std::endl;
 
 #if BENCH
     auto t2 = high_resolution_clock::now();
     std::cout << "processed " << messageCount << " messages (" << reader.getTotalBytesRead()  << " bytes) in " << duration_cast<milliseconds>(t2 - t1).count() << " milliseconds" << std::endl;
 #endif
 }
-

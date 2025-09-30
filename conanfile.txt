@@ -1,0 +1,10 @@
+[requires]
+glog/0.6.0
+boost/1.83.0
+
+[generators]
+CMakeDeps
+CMakeToolchain
+
+[options]
+boost/*:shared=True

@@ -451,4 +451,3 @@ inline OStream& operator<<(OStream& os, ITCH::BrokenTradeMessage const & m) {
 }
 
 #endif // ORDER_BOOK_ITCH_COMMON
-
